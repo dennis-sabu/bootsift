@@ -1,0 +1,76 @@
+namespace bootsift
+
+test "only structured boot markers count" {
+    assert is_boot("rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)")
+    assert !is_boot("rst:0x1")
+    assert !is_boot("rst:0x (RESET),boot:0x1")
+    assert !is_boot("rst:0x1 (),boot:0x1")
+    assert !is_boot("rst:0x1 (X),boot:0x")
+    assert !is_boot("rst:0x1 (X),boot:0x1z")
+    assert !is_boot("Docs: rst:0x1 (X),boot:0x1")
+}
+
+test "fragmented CRLF and final unterminated line" {
+    let scan = Scan {}
+    let line = std.bytes.Bytes.new()
+    feed(mut scan, mut line, "rst:0x1 (X),boot:0x1\r")?
+    feed(mut scan, mut line, "\n\nrst:0x2 (X),boot:0x2")?
+    finish(mut scan, line)?
+    assert scan.markers.len() == 2
+    assert scan.markers[0] == 1 && scan.markers[1] == 3
+    assert restart_count(scan.markers.len()) == .Some(1)
+    assert restart_count(1) == .Some(0)
+    assert restart_count(0) == .None
+}
+
+test "BOM tab SGR and Unicode" {
+    assert normalized("\u{feff}\t\u{1b}[0;32mready\u{1b}[0m  ", 1)? == "ready"
+    assert normalized("温度 \u{1b}[32mOK\u{1b}[m", 3)? == "温度 OK"
+}
+
+test "reject malformed controls and UTF8" {
+    for text in ["\u{1b}[2J", "\u{1b}]0;", "a\rb", "\u{0}", "\u{1b}["] {
+        let value: Option<str> = try normalized(text, 1)
+        assert value == .None
+    }
+    let invalid: Vec<u8> = [255]
+    let value: Option<str> = try normalized(invalid, 1)
+    assert value == .None
+}
+
+test "line byte limit includes exactly 16384 data bytes followed by CRLF" {
+    let scan = Scan {}
+    let line = std.bytes.Bytes.new()
+    let exact: Vec<u8> = Vec.filled(LINE_LIMIT, 'A')
+    feed(mut scan, mut line, exact)?
+    feed(mut scan, mut line, "\r\n")?
+    assert scan.number == 1
+    feed(mut scan, mut line, exact)?
+    let too_long: Option<()> = try feed(mut scan, mut line, "x")
+    assert too_long is .None
+}
+
+test "whitespace does not form a valid capture" {
+    let scan = Scan {}
+    let line = std.bytes.Bytes.new()
+    feed(mut scan, mut line, " \n\t\r\n")?
+    let result: Option<()> = try finish(mut scan, line)
+    assert result is .None
+}
+
+
+test "paths after option terminator and duplicate formats" {
+    let args: Vec<str> = ["analyze", "--format", "json", "--", "-board.txt"]
+    let options = parse_args(args)?
+    assert options.json && options.file == "-board.txt"
+    let duplicate: Vec<str> = ["analyze", "file", "--format", "json", "--format", "text"]
+    let result: Option<Options> = try parse_args(duplicate)
+    assert result is .None
+}
+
+test "reports never echo unrecognized lines" {
+    let scan = Scan {}
+    accept_line(mut scan, "private_demo_value=TEST_ONLY_901")?
+    assert !json_report(scan).contains("TEST_ONLY_901")
+    assert !text_report(scan).contains("TEST_ONLY_901")
+}

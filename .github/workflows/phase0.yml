@@ -1,0 +1,53 @@
+name: BootSift native checks
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '*.blood'
+      - 'src/**'
+      - 'tools/**'
+      - 'tests/cases.json'
+      - 'examples/boot.json'
+      - 'tests/probe.json'
+      - 'examples/*.txt'
+      - '.github/workflows/phase0.yml'
+  pull_request:
+    paths:
+      - '*.blood'
+      - 'src/**'
+      - 'tools/**'
+      - 'tests/cases.json'
+      - 'examples/boot.json'
+      - 'tests/probe.json'
+      - 'examples/*.txt'
+      - '.github/workflows/phase0.yml'
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2025
+            archive: blood-0.0.30-windows-x86_64.zip
+          - runner: ubuntu-24.04
+            archive: blood-0.0.30-linux-x86_64.tar.gz
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Verify the official release and test the probe and CLI
+        shell: pwsh
+        env:
+          BLOOD_ARCHIVE: ${{ matrix.archive }}
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP $env:BLOOD_ARCHIVE
+          $url = "https://github.com/anomalyco/blood/releases/download/v0.0.30/$env:BLOOD_ARCHIVE"
+          Invoke-WebRequest -Uri $url -OutFile $archive -MaximumRetryCount 2 -RetryIntervalSec 5
+          ./tools/phase0.ps1 -Archive $archive
+          ./tools/build.ps1 -Archive $archive -Stress
+          exit 0

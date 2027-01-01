@@ -1,0 +1,4 @@
+Brownout detector was triggered
+rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)
+sensor ready
+app ready

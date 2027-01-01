@@ -1,0 +1,26 @@
+# Keep captures and local tools private
+*.log
+*.bin
+*.elf
+*.dmp
+*.pcap*
+captures/
+private/
+.env*
+*.key
+*.pem
+*.zip
+*.tar.gz
+.blood/
+.blood-tools/
+.blood-db/
+build/
+dist/
+out/
+__pycache__/
+.venv/
+*.exe
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

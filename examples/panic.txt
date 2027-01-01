@@ -1,0 +1,5 @@
+rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)
+sensor ready
+app ready
+Guru Meditation Error: Core  0 panic'ed (LoadProhibited). Exception was unhandled.
+Backtrace: 0x1234:0x2345

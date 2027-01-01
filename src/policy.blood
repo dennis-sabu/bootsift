@@ -1,0 +1,82 @@
+namespace bootsift
+
+@derive(std.Json)
+@std.Json(deny_unknown_fields)
+priv struct Policy {
+    priv version: u64,
+    priv required_in_order: Vec<str>,
+    priv forbid: Vec<str>,
+    priv max_restarts: u64,
+}
+
+// An empty sequence is internal to analyze. Policies loaded from disk require a milestone.
+priv fn analysis_only() -> Policy {
+    Policy { version: 1, required_in_order: [], forbid: [], max_restarts: 0 }
+}
+
+priv fn known_event(kind: str) -> bool {
+    match kind {
+        "brownout" | "panic" | "heap_corruption" | "task_watchdog" | "interrupt_watchdog" => true,
+        _ => false,
+    }
+}
+
+priv fn valid_policy(r: Policy) -> bool {
+    if r.version != 1 || r.max_restarts > 10000 || r.forbid.len() > 5 { return false }
+    if r.required_in_order.is_empty() || r.required_in_order.len() > 32 { return false }
+    for value in r.required_in_order {
+        if value.is_empty() || value.len() > 128 || value.trim() != value { return false }
+        for i in 0..value.len() {
+            if value.byte(i) < 32 || value.byte(i) > 126 { return false }
+        }
+    }
+    for i in 0..r.forbid.len() {
+        if !known_event(r.forbid[i]) { return false }
+        for j in 0..i {
+            if r.forbid[i] == r.forbid[j] { return false }
+        }
+    }
+    true
+}
+
+priv fn parse_policy(text: str) -> Policy fails { Problem } {
+    let rules = std.json.decode<Policy>(text) catch {
+        std.json.Bad { .. } => { fail Problem { code: 2, reason: "E_RULES_JSON" } }
+    }
+    if !valid_policy(rules) { fail Problem { code: 2, reason: "E_RULES_VALUES" } }
+    rules
+}
+
+priv fn load_policy(path: str) -> Policy needs { std.sys.Fs } fails { Problem } {
+    let bytes = std.sys.Fs.read_regular_bounded_nofollow(path, 16384) catch {
+        std.sys.IoError { .. } => { fail Problem { code: 3, reason: "E_RULES_READ" } }
+    }
+    let text = bytes.to_str() catch {
+        std.Malformed { .. } => { fail Problem { code: 2, reason: "E_RULES_UTF8" } }
+    }
+    parse_policy(text)?
+}
+
+priv fn close_session(mut scan: Scan) {
+    if !scan.markers.is_empty() && scan.cursor < scan.rules.required_in_order.len() {
+        scan.missing.push(scan.markers.len())
+    }
+    scan.cursor = 0
+}
+
+priv fn violations(s: Scan) -> Vec<str> {
+    let failures: Vec<str> = []
+    if s.markers.is_empty() {
+        failures.push("no_boot")
+    } else if s.markers.len() - 1 > s.rules.max_restarts {
+        failures.push("restart_limit")
+    }
+    for event in s.events {
+        if s.rules.forbid.contains(event.kind) {
+            failures.push("forbidden_event")
+            break
+        }
+    }
+    if !s.missing.is_empty() { failures.push("missing_sequence") }
+    failures
+}

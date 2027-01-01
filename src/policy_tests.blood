@@ -1,0 +1,52 @@
+namespace bootsift
+
+priv fn run_sample(text: str, allowed: u64) -> Vec<str> fails { Problem } {
+    let scan = Scan { rules: Policy { version: 1, required_in_order: ["ready","ready"], forbid: ["brownout"], max_restarts: allowed } }
+    let line = std.bytes.Bytes.new()
+    feed(mut scan, mut line, text)?
+    finish(mut scan, line)?
+    violations(scan)
+}
+
+test "milestones are distinct lines and cannot span boots" {
+    let split = run_sample("rst:0x1 (X),boot:0x1\nready\nrst:0x2 (X),boot:0x1\nready", 1)?
+    assert split.len() == 1 && split[0] == "missing_sequence"
+    let result = run_sample("rst:0x1 (X),boot:0x1\nready\nmore\nready\n", 0)?
+    assert result.is_empty()
+}
+
+test "preamble is checked for forbidden events but never completes milestones" {
+    let failures = run_sample("Brownout detector was triggered\nready\nready", 0)?
+    assert failures.len() == 2
+    assert failures[0] == "no_boot" && failures[1] == "forbidden_event"
+}
+
+test "late fault survives completion and restart" {
+    let failures = run_sample("rst:0x1 (X),boot:0x1\nready\nready\nBrownout detector was triggered\nrst:0x1 (X),boot:0x1\nready\nready", 0)?
+    assert failures.len() == 2
+    assert failures[0] == "restart_limit" && failures[1] == "forbidden_event"
+}
+
+test "reject invalid rules including duplicate and extra keys" {
+    for policy in [
+        r#"{"version":1,"required_in_order":[],"forbid":[],"max_restarts":0}"#,
+        r#"{"version":1,"required_in_order":["hi"],"forbid":["panic","panic"],"max_restarts":0}"#,
+        r#"{"version":1,"required_in_order":["hi"],"forbid":["sensor"],"max_restarts":0}"#,
+        r#"{"version":1,"required_in_order":["hi"],"forbid":[],"max_restarts":0,"max_restarts":0}"#,
+        r#"{"version":1,"required_in_order":["hi"],"forbid":[],"max_restarts":0,"etc":1}"#,
+        r#"{"version":1,"required_in_order":["hi"],"forbid":[],"max_restarts":1.0}"#,
+        r#"{"version":1,"required_in_order":["hi"],"forbid":[],"max_restarts":10001}"#,
+        r#"{"version":1,"required_in_order":[" hi"],"forbid":[],"max_restarts":0}"#,
+        r#"{"version":1,"required_in_order":["hi"],"max_restarts":0}"#,
+    ] {
+        let invalid: Option<Policy> = try parse_policy(policy)
+        assert invalid is .None
+    }
+}
+
+test "test requires rules and analyze rejects policies" {
+    let a: Option<Options> = try parse_args(["test","file"])
+    let b: Option<Options> = try parse_args(["analyze","--rules","p.json","file"])
+    assert a is .None
+    assert b is .None
+}

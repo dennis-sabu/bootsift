@@ -1,0 +1,48 @@
+namespace bootsift
+
+priv const EVENT_LIMIT: u64 = 10000
+
+@derive(std.Json)
+priv struct Event { priv line: u64, priv kind: str, priv session: u64 }
+
+priv fn decimal_end(s: str, offset: u64) -> u64 {
+    let pos = offset
+    while pos < s.len() && std.text.is_ascii_digit(s.byte(pos)) { pos += 1 }
+    pos
+}
+
+priv fn task_wdt(s: str) -> bool {
+    let msg = "Task watchdog got triggered."
+    if s.starts_with(msg) { return true }
+    if !s.starts_with("E (") { return false }
+    let stop = decimal_end(s, 3)
+    stop > 3 && s[stop..s.len()].starts_with(") task_wdt: $msg")
+}
+
+priv fn interrupt_wdt(s: str) -> bool {
+    let head = "Interrupt wdt timeout on CPU"
+    if !s.starts_with(head) { return false }
+    let stop = decimal_end(s, head.len())
+    stop > head.len() && stop == s.len()
+}
+
+// Classify the specific reason first so one panic never counts twice.
+priv fn event_kind(s: str) -> Option<str> {
+    if task_wdt(s) { return .Some("task_watchdog") }
+    if interrupt_wdt(s) { return .Some("interrupt_watchdog") }
+    if s == "Brownout detector was triggered" { return .Some("brownout") }
+    let heap = "CORRUPT HEAP:"
+    if s.starts_with(heap) && s.len() > heap.len() { return .Some("heap_corruption") }
+    let prefix = "Guru Meditation Error: Core "
+    if !s.starts_with(prefix) { return .None }
+    let start = prefix.len()
+    while start < s.len() && s.byte(start) == ' ' { start += 1 }
+    let stop = decimal_end(s, start)
+    let intro = " panic'ed ("
+    if stop == start || !s[stop..s.len()].starts_with(intro) { return .None }
+    let begin = stop + intro.len()
+    let end = s.find_from(")", begin) ?? s.len()
+    if end == s.len() || end == begin { return .None }
+    if interrupt_wdt(s[begin..end]) { return .Some("interrupt_watchdog") }
+    .Some("panic")
+}

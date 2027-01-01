@@ -1,0 +1,81 @@
+namespace bootsift
+
+priv const VERSION: str = "bootsift 0.1.0-alpha.2"
+priv const USAGE: str = "Usage: bootsift analyze [--format text|json] [--] FILE\n       bootsift test --rules POLICY [--format text|json] [--] FILE\n       bootsift --help | --version\n\nReads saved classic ESP32 serial text locally. No device access.\nExit 0: complete or pass. Exit 1: policy failed. Exit 2: invalid input. Exit 3: I/O or limit.\n"
+
+priv struct Options {
+    priv file: str = "",
+    priv rules: str = "",
+    priv json: bool = false,
+}
+
+priv fn parse_args(args: Vec<str>) -> Options fails { Problem } {
+    let bad = Problem { code: 2, reason: "E_USAGE (see --help)" }
+    if args.len() < 2 || (args[0] != "analyze" && args[0] != "test") { fail bad }
+    let opts = Options {}
+    let flags = true
+    let formatted = false
+    let i: u64 = 1
+    while i < args.len() {
+        let arg = args[i]
+        if flags && arg == "--" {
+            flags = false
+        } else if flags && arg == "--rules" {
+            if args[0] != "test" || !opts.rules.is_empty() || i + 1 == args.len() { fail bad }
+            i += 1
+            if args[i].is_empty() || args[i].starts_with("-") { fail bad }
+            opts.rules = args[i].clone()
+        } else if flags && arg == "--format" {
+            if formatted || i + 1 == args.len() { fail bad }
+            i += 1
+            formatted = true
+            if args[i] != "json" && args[i] != "text" { fail bad }
+            opts.json = args[i] == "json"
+        } else {
+            if (flags && arg.starts_with("-")) || arg.is_empty() || !opts.file.is_empty() { fail bad }
+            opts.file = arg.clone()
+        }
+        i += 1
+    }
+    if opts.file.is_empty() || (args[0] == "test" && opts.rules.is_empty()) { fail bad }
+    opts
+}
+
+priv fn show_problem(p: Problem) -> u8 needs { std.sys.Stdio } {
+    let line = p.line
+    let reason = p.reason
+    if line > 0 { std.sys.Stdio.eprintln("bootsift: $reason at line $line") }
+    else { std.sys.Stdio.eprintln("bootsift: $reason") }
+    p.code
+}
+
+priv fn execute(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { Problem, std.sys.IoError } {
+    if args.len() == 1 && (args[0] == "--help" || args[0] == "-h") {
+        std.sys.Stdio.write_out(USAGE)?
+        return 0
+    }
+    if args.len() == 1 && args[0] == "--version" {
+        std.sys.Stdio.write_out("$VERSION\n")?
+        return 0
+    }
+    let opts = parse_args(args)?
+    let policy = if opts.rules.is_empty() { analysis_only() } else { load_policy(opts.rules)? }
+    let scan = scan_file(opts.file, move policy)?
+    if !opts.rules.is_empty() {
+        let failures = violations(scan)
+        let result = if opts.json { test_json(scan, failures) } else { test_text(scan, failures) }
+        std.sys.Stdio.write_out("$result\n")?
+        if failures.is_empty() { return 0 }
+        return 1
+    }
+    let output = if opts.json { json_report(scan) } else { text_report(scan) }
+    std.sys.Stdio.write_out("$output\n")?
+    0
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env } {
+    execute(std.os.args()) catch {
+        std.sys.IoError { .. } => show_problem(Problem { code: 3, reason: "E_IO" }),
+        p => show_problem(p),
+    }
+}

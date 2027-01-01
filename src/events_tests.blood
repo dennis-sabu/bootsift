@@ -1,0 +1,59 @@
+namespace bootsift
+
+test "brownout is an exact signal" {
+    assert event_kind("Brownout detector was triggered") == .Some("brownout")
+    assert event_kind("Brownout detector was trig") == .None
+    assert event_kind("Docs: Brownout detector was triggered") == .None
+}
+
+test "panic requires an indexed core and complete reason" {
+    assert event_kind("Guru Meditation Error: Core  0 panic'ed (LoadProhibited).") == .Some("panic")
+    assert event_kind("Guru Meditation Error: Core 1 panic'ed (Bad") == .None
+    assert event_kind("Guru Meditation Error: Core a panic'ed (Bad)") == .None
+    assert event_kind("Backtrace: 0x0001") == .None
+}
+
+test "task watchdog accepts the IDF prefix" {
+    assert event_kind("Task watchdog got triggered.") == .Some("task_watchdog")
+    assert event_kind("E (25) task_wdt: Task watchdog got triggered. The following") == .Some("task_watchdog")
+    assert event_kind("E () task_wdt: Task watchdog got triggered.") == .None
+    assert event_kind("Task watchdog got trigger") == .None
+}
+
+test "interrupt watchdog inside a panic wins specificity" {
+    assert event_kind("Interrupt wdt timeout on CPU0") == .Some("interrupt_watchdog")
+    assert event_kind("Guru Meditation Error: Core 1 panic'ed (Interrupt wdt timeout on CPU1).") == .Some("interrupt_watchdog")
+    assert event_kind("Interrupt wdt timeout on CPU") == .None
+    assert event_kind("Interrupt wdt timeout on CPU1disabled") == .None
+}
+
+test "heap diagnostics need a description" {
+    assert event_kind("CORRUPT HEAP: Bad tail") == .Some("heap_corruption")
+    assert event_kind("CORRUPT HEAP:") == .None
+    assert event_kind("free heap: 4400") == .None
+}
+
+test "keep duplicate findings and preserve preamble and boot numbering" {
+    let scan = Scan {}
+    let line = std.bytes.Bytes.new()
+    feed(mut scan, mut line, "CORRUPT HEAP: Bad tail\nrst:0x1 (X),boot:0x2\n")?
+    feed(mut scan, mut line, "Brownout detector was triggered\nBrownout detector was triggered")?
+    finish(mut scan, line)?
+    assert scan.events.len() == 3
+    assert scan.events[0].session == 0
+    assert scan.events[1].session == 1
+    assert scan.events[2].line == 4
+}
+
+
+test "Arduino timestamps apply to both boot markers and fault lines" {
+    let scan = Scan {}
+    accept_line(mut scan, "10:10:12.211 -> rst:0xc (SW_CPU_RESET),boot:0x13")?
+    accept_line(mut scan, "10:10:13.941 -> Guru Meditation Error: Core  1 panic'ed (LoadProhibited).")?
+    accept_line(mut scan, "10:10:13.942 -> Message: Brownout detector was triggered")?
+    accept_line(mut scan, "24:00:00.000 -> Brownout detector was triggered")?
+    accept_line(mut scan, "10:10:13.942 -> text.Guru Meditation Error: Core 1 panic'ed (Bad)")?
+    assert scan.markers.len() == 1
+    assert scan.events.len() == 1
+    assert scan.events[0].session == 1 && scan.events[0].line == 2
+}

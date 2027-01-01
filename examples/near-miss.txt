@@ -1,0 +1,6 @@
+rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)
+Docs: Brownout detector was triggered
+Brownout detector was trig
+panic mode off
+sensor ready
+app ready

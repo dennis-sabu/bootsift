@@ -1,0 +1,73 @@
+namespace bootsift
+
+@derive(std.Json)
+priv struct Analysis {
+    priv schema: u64 = 1,
+    priv boot_lines: Vec<u64>,
+    priv restarts: Option<u64>,
+    priv events: Vec<Event>,
+}
+
+priv fn json_report(s: Scan) -> str {
+    std.json.encode(Analysis {
+        boot_lines: s.markers.clone(),
+        restarts: restart_count(s.markers.len()),
+        events: s.events.clone(),
+    })
+}
+
+priv fn hint(kind: str) -> str {
+    match kind {
+        "brownout" => "Review power conditions around this message.",
+        "panic" => "Review the panic reason and decode the backtrace with the matching firmware.",
+        "task_watchdog" => "Check which tasks missed their watchdog deadlines.",
+        "interrupt_watchdog" => "Inspect long interrupt handlers and critical sections.",
+        "heap_corruption" => "Inspect heap integrity checks and recent memory writes.",
+        _ => "Review the corresponding line in the local capture.",
+    }
+}
+
+priv fn text_report(s: Scan) -> str {
+    let count = s.markers.len()
+    let events = s.events.len()
+    let resets = if restart_count(count) is .Some(n) { "$n" } else { "unknown" }
+    let out = "BootSift  |  ESP32 serial capture\nBoot markers: $count   Observed restarts: $resets   Fault messages: $events"
+    if count == 0 { out.push("\nNo recognized boot marker. Capture may be partial or unsupported.") }
+    for item in s.events {
+        let label = if item.session == 0 { "Preamble" } else { "Boot ${item.session}" }
+        out.push("\n$label  |  Line ${item.line}  |  ${item.kind}  |  ${hint(item.kind)}")
+    }
+    if events == 0 { out.push("\nNo supported fault messages detected.") }
+    out.push("\nFindings describe the supplied log only. They do not establish a physical cause.")
+    out
+}
+
+@derive(std.Json)
+priv struct TestReport {
+    priv schema: u64 = 1,
+    priv boot_lines: Vec<u64>,
+    priv restarts: Option<u64>,
+    priv events: Vec<Event>,
+    priv violations: Vec<str>,
+}
+
+priv fn test_json(s: Scan, failures: Vec<str>) -> str {
+    std.json.encode(TestReport {
+        boot_lines: s.markers.clone(),
+        restarts: restart_count(s.markers.len()),
+        events: s.events.clone(),
+        violations: failures.clone(),
+    })
+}
+
+priv fn test_text(s: Scan, failures: Vec<str>) -> str {
+    let summary = text_report(s)
+    if failures.is_empty() { return "PASS  |  $summary" }
+    let list = std.text.join(failures, ", ")
+    let out = "FAIL  |  $summary\nViolations: $list"
+    if !s.missing.is_empty() {
+        let boots = std.json.encode(s.missing)
+        out.push("\nIncomplete milestone sequence in boots: $boots")
+    }
+    out
+}

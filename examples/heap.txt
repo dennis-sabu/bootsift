@@ -1,0 +1,4 @@
+rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)
+CORRUPT HEAP: Bad tail at 0x12340000
+sensor ready
+app ready

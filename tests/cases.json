@@ -1,0 +1,398 @@
+[
+  {
+    "name": "healthy",
+    "description": "The simplest successful startup.",
+    "input": "examples/healthy.txt",
+    "analyze": {
+      "schema": 1,
+      "boot_lines": [
+        1
+      ],
+      "restarts": 0,
+      "events": []
+    },
+    "test": {
+      "schema": 1,
+      "boot_lines": [
+        1
+      ],
+      "restarts": 0,
+      "events": [],
+      "violations": []
+    },
+    "exit": 0
+  },
+  {
+    "name": "brownout",
+    "description": "A clean second boot cannot erase a failure in the first.",
+    "input": "examples/brownout.txt",
+    "analyze": {
+      "schema": 1,
+      "boot_lines": [
+        1,
+        4
+      ],
+      "restarts": 1,
+      "events": [
+        {
+          "line": 3,
+          "kind": "brownout",
+          "session": 1
+        }
+      ]
+    },
+    "test": {
+      "schema": 1,
+      "boot_lines": [
+        1,
+        4
+      ],
+      "restarts": 1,
+      "events": [
+        {
+          "line": 3,
+          "kind": "brownout",
+          "session": 1
+        }
+      ],
+      "violations": [
+        "restart_limit",
+        "forbidden_event",
+        "missing_sequence"
+      ]
+    },
+    "exit": 1
+  },
+  {
+    "name": "split",
+    "description": "Never join milestones across separate boots.",
+    "input": "examples/split.txt",
+    "analyze": {
+      "schema": 1,
+      "boot_lines": [
+        1,
+        3
+      ],
+      "restarts": 1,
+      "events": []
+    },
+    "test": {
+      "schema": 1,
+      "boot_lines": [
+        1,
+        3
+      ],
+      "restarts": 1,
+      "events": [],
+      "violations": [
+        "restart_limit",
+        "missing_sequence"
+      ]
+    },
+    "exit": 1
+  },
+  {
+    "name": "partial",
+    "description": "A capture that starts mid-run cannot prove a complete boot.",
+    "input": "examples/partial.txt",
+    "analyze": {
+      "schema": 1,
+      "boot_lines": [],
+      "restarts": null,
+      "events": []
+    },
+    "test": {
+      "schema": 1,
+      "boot_lines": [],
+      "restarts": null,
+      "events": [],
+      "violations": [
+        "no_boot"
+      ]
+    },
+    "exit": 1
+  },
+  {
+    "name": "panic",
+    "description": "A panic after readiness must still fail.",
+    "input": "examples/panic.txt",
+    "analyze": {
+      "schema": 1,
+      "boot_lines": [
+        1
+      ],
+      "restarts": 0,
+      "events": [
+        {
+          "line": 4,
+          "kind": "panic",
+          "session": 1
+        }
+      ]
+    },
+    "test": {
+      "schema": 1,
+      "boot_lines": [
+        1
+      ],
+      "restarts": 0,
+      "events": [
+        {
+          "line": 4,
+          "kind": "panic",
+          "session": 1
+        }
+      ],
+      "violations": [
+        "forbidden_event"
+      ]
+    },
+    "exit": 1
+  },
+  {
+    "name": "watchdogs",
+    "description": "Keep watchdog types distinct.",
+    "input": "examples/watchdogs.txt",
+    "analyze": {
+      "schema": 1,
+      "boot_lines": [
+        1
+      ],
+      "restarts": 0,
+      "events": [
+        {
+          "line": 2,
+          "kind": "task_watchdog",
+          "session": 1
+        },
+        {
+          "line": 3,
+          "kind": "interrupt_watchdog",
+          "session": 1
+        }
+      ]
+    },
+    "test": {
+      "schema": 1,
+      "boot_lines": [
+        1
+      ],
+      "restarts": 0,
+      "events": [
+        {
+          "line": 2,
+          "kind": "task_watchdog",
+          "session": 1
+        },
+        {
+          "line": 3,
+          "kind": "interrupt_watchdog",
+          "session": 1
+        }
+      ],
+      "violations": [
+        "forbidden_event",
+        "missing_sequence"
+      ]
+    },
+    "exit": 1
+  },
+  {
+    "name": "heap",
+    "description": "Keep memory addresses out of JSON.",
+    "input": "examples/heap.txt",
+    "analyze": {
+      "schema": 1,
+      "boot_lines": [
+        1
+      ],
+      "restarts": 0,
+      "events": [
+        {
+          "line": 2,
+          "kind": "heap_corruption",
+          "session": 1
+        }
+      ]
+    },
+    "test": {
+      "schema": 1,
+      "boot_lines": [
+        1
+      ],
+      "restarts": 0,
+      "events": [
+        {
+          "line": 2,
+          "kind": "heap_corruption",
+          "session": 1
+        }
+      ],
+      "violations": [
+        "forbidden_event"
+      ]
+    },
+    "exit": 1
+  },
+  {
+    "name": "out-of-order",
+    "description": "Both milestones occur in the wrong order.",
+    "input": "examples/out-of-order.txt",
+    "analyze": {
+      "schema": 1,
+      "boot_lines": [
+        1
+      ],
+      "restarts": 0,
+      "events": []
+    },
+    "test": {
+      "schema": 1,
+      "boot_lines": [
+        1
+      ],
+      "restarts": 0,
+      "events": [],
+      "violations": [
+        "missing_sequence"
+      ]
+    },
+    "exit": 1
+  },
+  {
+    "name": "near-miss",
+    "description": "Quoted and incomplete messages are not full matches.",
+    "input": "examples/near-miss.txt",
+    "analyze": {
+      "schema": 1,
+      "boot_lines": [
+        1
+      ],
+      "restarts": 0,
+      "events": []
+    },
+    "test": {
+      "schema": 1,
+      "boot_lines": [
+        1
+      ],
+      "restarts": 0,
+      "events": [],
+      "violations": []
+    },
+    "exit": 0
+  },
+  {
+    "name": "preamble",
+    "description": "A fault before the first boot marker remains visible.",
+    "input": "examples/preamble.txt",
+    "analyze": {
+      "schema": 1,
+      "boot_lines": [
+        2
+      ],
+      "restarts": 0,
+      "events": [
+        {
+          "line": 1,
+          "kind": "brownout",
+          "session": 0
+        }
+      ]
+    },
+    "test": {
+      "schema": 1,
+      "boot_lines": [
+        2
+      ],
+      "restarts": 0,
+      "events": [
+        {
+          "line": 1,
+          "kind": "brownout",
+          "session": 0
+        }
+      ],
+      "violations": [
+        "forbidden_event"
+      ]
+    },
+    "exit": 1
+  },
+  {
+    "name": "repeated",
+    "description": "Count messages separately from boot transitions.",
+    "input": "examples/repeated.txt",
+    "analyze": {
+      "schema": 1,
+      "boot_lines": [
+        1,
+        4,
+        5
+      ],
+      "restarts": 2,
+      "events": [
+        {
+          "line": 2,
+          "kind": "brownout",
+          "session": 1
+        },
+        {
+          "line": 3,
+          "kind": "brownout",
+          "session": 1
+        }
+      ]
+    },
+    "test": {
+      "schema": 1,
+      "boot_lines": [
+        1,
+        4,
+        5
+      ],
+      "restarts": 2,
+      "events": [
+        {
+          "line": 2,
+          "kind": "brownout",
+          "session": 1
+        },
+        {
+          "line": 3,
+          "kind": "brownout",
+          "session": 1
+        }
+      ],
+      "violations": [
+        "restart_limit",
+        "forbidden_event",
+        "missing_sequence"
+      ]
+    },
+    "exit": 1
+  },
+  {
+    "name": "untrusted",
+    "description": "Do not copy arbitrary log content into reports.",
+    "input": "examples/untrusted.txt",
+    "analyze": {
+      "schema": 1,
+      "boot_lines": [
+        1
+      ],
+      "restarts": 0,
+      "events": []
+    },
+    "test": {
+      "schema": 1,
+      "boot_lines": [
+        1
+      ],
+      "restarts": 0,
+      "events": [],
+      "violations": []
+    },
+    "exit": 0
+  }
+]

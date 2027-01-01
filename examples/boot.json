@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "required_in_order": [
+    "sensor ready",
+    "app ready"
+  ],
+  "forbid": [
+    "brownout",
+    "panic",
+    "task_watchdog",
+    "interrupt_watchdog",
+    "heap_corruption"
+  ],
+  "max_restarts": 0
+}

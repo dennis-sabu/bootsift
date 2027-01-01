@@ -1,0 +1,41 @@
+namespace bootsift
+
+test "first boot is not a restart" {
+    let result = probe_capture("rst:0x1 (POWERON_RESET),boot:0x13\n")
+    assert result.boot_lines.len() == 1
+    assert result.boot_lines[0] == 1
+    assert result.restarts == .Some(0)
+}
+
+test "two markers preserve physical line numbers" {
+    let result = probe_capture("rst:0x1\r\nsensor ready\r\n\r\nrst:0xc")
+    assert result.boot_lines.len() == 2
+    assert result.boot_lines[0] == 1
+    assert result.boot_lines[1] == 4
+    assert result.restarts == .Some(1)
+}
+
+test "preamble does not create a boot" {
+    let result = probe_capture("message rst:0x1\nsensor ready")
+    assert result.boot_lines.is_empty()
+    assert result.restarts == .None
+}
+
+test "typed configuration accepts exactly the supported version" {
+    assert probe_config_ok(r#"{"version":1}"#)
+    assert !probe_config_ok(r#"{"version":2}"#)
+    assert !probe_config_ok(r#"{"version":"1"}"#)
+    assert !probe_config_ok("{}")
+}
+
+test "duplicate and unknown keys must fail closed" {
+    assert !probe_config_ok(r#"{"version":1,"version":1}"#)
+    assert !probe_config_ok(r#"{"version":1,"extra":0}"#)
+}
+
+test "probe report survives a typed JSON round trip" {
+    let encoded = std.json.encode(probe_capture("rst:0x1\nrst:0xc\n"))
+    let decoded = std.json.decode<ProbeReport>(encoded)?
+    assert decoded.boot_lines.len() == 2
+    assert decoded.restarts == .Some(1)
+}
